@@ -193,7 +193,7 @@ There is no database. State lives in plain files the user can read:
 
 ## 7. Testing and quality
 
-- `node --test test/` runs unit tests for the scripts: argument validation, meta parsing in `story.mjs`, and path safety in `story-path.mjs`.
+- `node --test test/*.test.mjs` runs unit tests for the scripts: argument validation, meta parsing in `story.mjs`, and path safety in `story-path.mjs`.
 - Tests that need a browser pass either way: they only assert that the script got past validation.
 - The skill has a built-in **checklist** (end of `SKILL.md`) that acts as an acceptance test for every run, ending with the template check: "Would this screen still fit if you swapped in another product's name?"
 
