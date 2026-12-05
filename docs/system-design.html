@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>unslop System Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical write-up colleagues scan, conclusion first
+   IDEA a transit line map: one route, stations are the run steps, the approval gate is the one stop that halts the train
+   PICTURE the request route drawn large, full width, optional stations hollow, the gate in vermilion
+   COLOUR white ground, near-black ink, vermilion #ff4a1c as the one working colour; night vermilion on #120d0b
+   TYPE Sofia Sans Condensed 800 for titles and figures + Instrument Sans for text
+   LAYOUT title and finding across the top, figure row on the right; route full width below; sections as ruled bands; phone stacks and the route turns vertical */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#141110,#f3eee9);--mute:light-dark(#5e5852,#a89f97);--rule:light-dark(#e6e1dc,#2e2622);--soft:light-dark(#faf7f5,#1a1411);--red:light-dark(#e8401a,#ff5a2e)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,.num{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(36px,5vw,52px);text-wrap:balance;max-width:16ch}
+h2{font-size:32px;text-wrap:balance;margin-bottom:12px}
+h3{font-size:17px;font-weight:600;margin:0 0 4px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:17px;color:var(--mute);margin-top:16px}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px;align-items:end}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));border-top:2px solid var(--ink)}
+.figs div{padding:12px 12px 0 0}
+.num{font-size:44px;display:block;font-variant-numeric:tabular-nums}
+.figs span:last-child{font-size:14px;color:var(--mute)}
+nav{display:flex;gap:4px 20px;overflow-x:auto;padding:12px max(5vw,16px);border-block:1px solid var(--rule);font-size:15px;position:sticky;top:0;background:var(--bg);z-index:2}
+nav a{color:var(--ink);text-decoration:none;flex:none;padding:8px 0;border-bottom:2px solid transparent}
+nav a:hover,nav a:focus-visible{border-color:var(--red);outline:none}
+.fig{position:relative;min-height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.passes{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin-top:8px}
+.passes div{background:var(--soft);border-top:3px solid var(--red);padding:8px;font-size:14px}
+.passes b{display:block;font-family:"Sofia Sans Condensed",sans-serif;font-size:20px}
+.cap{font-size:14px;color:var(--mute);margin-top:12px}
+section{border-top:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.card{background:var(--soft);border:1px solid var(--rule);border-radius:8px;padding:20px}
+.card code{font-size:14px}
+.flow{list-style:none;margin:12px 0 0;padding:0;counter-reset:f}
+.flow li{position:relative;padding:0 0 12px 28px;font-size:15px}
+.flow li::before{counter-increment:f;content:counter(f);position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:10px;border:2px solid var(--red);font-size:12px;line-height:16px;text-align:center;font-weight:600}
+.flow li:not(:last-child)::after{content:"";position:absolute;left:9px;top:22px;bottom:2px;width:2px;background:var(--rule)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:8px 12px 8px 0}
+td{border-bottom:1px solid var(--rule);padding:12px 12px 12px 0;vertical-align:top}
+code{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--soft);border:1px solid var(--rule);border-radius:8px;padding:12px 16px;margin:12px 0}
+.scroll{overflow-x:auto}
+ul.plain{margin:0;padding-left:20px}
+ul.plain li{margin-bottom:8px}
+footer{font-size:14px;color:var(--mute)}
+footer a{color:inherit}
+@media(max-width:900px){.top,.two{grid-template-columns:minmax(0,1fr);gap:24px}.three{grid-template-columns:minmax(0,1fr)}.passes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.fig{min-height:640px}}
+@media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>unslop runs inside the agent, with no server of its own</h1>
+      <p class="lede">The repo ships instructions, a small knowledge base and two command-line tools. The user's coding agent does the work, stops once for approval, then rewrites the screen in its own stack.</p>
+    </div>
+    <div class="figs" aria-label="Repository at a glance">
+      <div><span class="num">1</span><span>skill file that runs the process</span></div>
+      <div><span class="num">7</span><span>reference files, read on demand</span></div>
+      <div><span class="num">3</span><span>Node scripts: two tools and a safety module</span></div>
+      <div><span class="num">45</span><span>tests passing</span></div>
+    </div>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#route">Route</a><a href="#parts">Components</a><a href="#tools">Tools</a><a href="#story">Story contract</a><a href="#data">Data</a><a href="#tradeoffs">Trade-offs</a><a href="#tests">Testing</a><a href="#grow">Growth</a>
+</nav>
+
+<section id="route" class="band" style="border-top:0">
+  <div class="wrap">
+    <h2>One request, one route, one stop that waits for you</h2>
+    <p>Every run follows the same line. Hollow stations happen only when needed. The square is the approval gate: nothing in the project changes until the user accepts the direction.</p>
+    <div class="fig" id="map" role="img" aria-label="Route of a run: Ask, Ingest if only a URL, Audit, Direction and approval gate, Nine passes, Check, Report, then an optional story video"><svg id="mapsvg"></svg></div>
+    <div class="passes" aria-label="The nine passes, in order">
+      <div><b>1</b>Spacing</div><div><b>2</b>Color</div><div><b>3</b>Icons</div><div><b>4</b>Copy</div><div><b>5</b>Type</div><div><b>6</b>Layout</div><div><b>7</b>Details</div><div><b>8</b>Visuals</div><div><b>9</b>Motion</div>
+    </div>
+    <p class="cap">Spacing comes first because rhythm changes how everything reads. Copy comes before type because a headline's length decides its size. Visuals and motion come last. A run renders the screen to check it at most three times.</p>
+  </div>
+</section>
+
+<section id="parts" class="band">
+  <div class="wrap two">
+    <div>
+      <h2>Markdown is the controller, scripts are adapters</h2>
+      <p>The agent is the compute. <code>SKILL.md</code> plays the role a controller plays in a service: it decides the order of work and when to stop. Reference files act like configuration that is loaded lazily, so the context that is always loaded stays small.</p>
+      <p>Severity decides how much changes. Heavy slop gets the full process, light slop gets a polish that keeps the brand, and a good screen gets at most three small suggestions.</p>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Part</th><th>Role</th><th>Service analogy</th></tr></thead>
+        <tbody>
+          <tr><td><code>.claude-plugin/*.json</code></td><td>Plugin and marketplace manifest</td><td>Deployment descriptor</td></tr>
+          <tr><td><code>skills/unslop/SKILL.md</code></td><td>Trigger, run steps, passes, rules, checklist</td><td>Orchestrator</td></tr>
+          <tr><td><code>references/*.md</code></td><td>Signs, tokens, visuals, effects, RTL, CJK</td><td>Lazy config store</td></tr>
+          <tr><td><code>scripts/snapshot.mjs</code></td><td>Freeze a live page into one file</td><td>Ingestion adapter</td></tr>
+          <tr><td><code>scripts/story.mjs</code></td><td>Render a step-annotated page to video</td><td>Render worker</td></tr>
+          <tr><td><code>scripts/story-path.mjs</code></td><td>Safe path decoding and resolution</td><td>Security boundary</td></tr>
+          <tr><td><code>agents/openai.yaml</code></td><td>Codex display metadata</td><td>Host adapter</td></tr>
+          <tr><td><code>examples/*.html</code></td><td>Deliberately sloppy screens</td><td>Fixtures</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="tools" class="band">
+  <div class="wrap">
+    <h2>Three scripts, each with one job and one clear failure</h2>
+    <p>Playwright is resolved from the user's project, so the repo ships no dependencies. When Playwright or ffmpeg is missing, the script prints the one command that installs it.</p>
+    <div class="three">
+      <div class="card">
+        <h3>snapshot.mjs</h3>
+        <code>node snapshot.mjs &lt;url|file&gt; &lt;out.html&gt; [--dark|--light]</code>
+        <ol class="flow">
+          <li>Check the input is a file on disk or a URL with a scheme</li>
+          <li>Open Chromium at the set viewport and colour scheme</li>
+          <li>Scroll through so lazy sections load</li>
+          <li>Inline styles, images and fonts as data URIs</li>
+          <li>Write <code>out.html</code> and <code>out.live.png</code></li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3>story.mjs</h3>
+        <code>node story.mjs &lt;story.html&gt; &lt;out.mp4&gt; [--wide | --play]</code>
+        <ol class="flow">
+          <li>Read and check the steps and frame meta tags</li>
+          <li>Warn on 9999px pills and 100vh sizing</li>
+          <li>Serve the folder locally, page in an iframe</li>
+          <li>Step through <code>.s1</code> to <code>.sN</code>, capture frames</li>
+          <li>Encode 1080×1080 or 1920×1080 with ffmpeg</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3>story-path.mjs</h3>
+        <code>resolveStoryFile(root, path)</code>
+        <ol class="flow">
+          <li>Decode the URL, return null on a bad escape like <code>50%off.png</code></li>
+          <li>Resolve root and target with <code>realpath</code></li>
+          <li>Reject prefix siblings such as <code>/a/site-private</code></li>
+          <li>Reject symlinks that leave the root</li>
+          <li>Reject directories, serve files only</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="story" class="band">
+  <div class="wrap two">
+    <div>
+      <h2>The video is a contract written into HTML</h2>
+      <p>Each step is CSS layered on top of the original, and the classes add up. Only values change, never structure, so the browser tweens every padding, colour and radius instead of cutting between two pictures.</p>
+<pre><code>&lt;meta name="unslop-steps" content="Spacing, Color and icons, Type and copy, Details"&gt;
+&lt;meta name="unslop-frame" content="0 0 960"&gt;
+
+.s1 .card { padding: 24px }
+.s2 body  { background-color: #141415 }</code></pre>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Marker</th><th>Effect</th></tr></thead>
+        <tbody>
+          <tr><td><code>unslop-steps</code></td><td>Three to five named steps, in order</td></tr>
+          <tr><td><code>unslop-frame</code></td><td>Camera crop as x, y and width in page pixels</td></tr>
+          <tr><td><code>.s1 … .sN</code></td><td>Cumulative style changes per step</td></tr>
+          <tr><td><code>.swap[data-at]</code></td><td>Old text blurs out, new text rolls in; at most eight</td></tr>
+          <tr><td><code>[data-in]</code>, <code>[data-out]</code></td><td>Fade in, or collapse, at a step</td></tr>
+          <tr><td><code>[data-gap]</code></td><td>Live spacing redlines that count to the new value</td></tr>
+          <tr><td><code>[data-radius]</code></td><td>Corner outlines with their radius</td></tr>
+          <tr><td><code>[data-slop]</code></td><td>Red tags on the clearest slop, at most five</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="data" class="band">
+  <div class="wrap two">
+    <div>
+      <h2>No database: state is files the user can read</h2>
+      <p>Every artifact is a plain file in the project, so it can be diffed, committed or thrown away. Run outputs such as <code>runs/</code> and <code>.story-frames/</code> are git-ignored.</p>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>File</th><th>Made by</th><th>Used by</th></tr></thead>
+        <tbody>
+          <tr><td><code>unslop/original.html</code> + <code>.live.png</code></td><td>snapshot.mjs</td><td>Agent, for the audit and comparison</td></tr>
+          <tr><td>Edited project files</td><td>Agent</td><td>The user's own stack</td></tr>
+          <tr><td><code>unslop-story/story.html</code></td><td>Agent</td><td>story.mjs</td></tr>
+          <tr><td><code>unslop-story.mp4</code></td><td>story.mjs and ffmpeg</td><td>The user, to post</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="tradeoffs" class="band">
+  <div class="wrap">
+    <h2>Portability was chosen over strict control</h2>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Decision</th><th>Why</th><th>Cost</th></tr></thead>
+        <tbody>
+          <tr><td>Instructions in Markdown, not code</td><td>Runs on any agent host, easy to review</td><td>Results depend on how closely the model follows the text</td></tr>
+          <tr><td>References loaded on demand</td><td>Small context that is always loaded</td><td>The agent must open the right file at the right step</td></tr>
+          <tr><td>Optional Playwright and ffmpeg</td><td>The core flow needs nothing installed</td><td>Snapshot and video fail until installed, with a one-line fix</td></tr>
+          <tr><td>CSS-only story steps</td><td>Everything morphs in place</td><td>Gradients and changing text need layers and swaps</td></tr>
+          <tr><td>Approval gate after the direction</td><td>No pass is redone for a late change of direction</td><td>One extra round trip with the user</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="tests" class="band">
+  <div class="wrap two">
+    <div>
+      <h2>Scripts are unit-tested, runs are checked by a list</h2>
+      <p>The Node test runner covers argument checks, meta parsing and path safety. Tests that need a browser pass either way, because they only assert that a script got past its checks.</p>
+<pre><code>node --test test/*.test.mjs</code></pre>
+    </div>
+    <div>
+      <h3>The checklist that closes every run</h3>
+      <ul class="plain">
+        <li>Every spacing value is on the 4px scale, equal things have equal sizes</li>
+        <li>One tinted neutral ramp, three text roles, one accent</li>
+        <li>No hue gradients, glows, gradient text or emoji in the interface</li>
+        <li>Numbers in one format with tabular figures</li>
+        <li>Template check: with another product's name in place, would the screen still fit? If yes, push the direction harder</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="grow" class="band">
+  <div class="wrap two">
+    <div>
+      <h2>It grows by adding files, not services</h2>
+      <p>Each extension point is a new file next to the existing ones, so <code>SKILL.md</code> stays the single source of the process.</p>
+    </div>
+    <ul class="plain">
+      <li><b>Another agent host:</b> one metadata file beside <code>agents/openai.yaml</code></li>
+      <li><b>Another script system:</b> a reference file like <code>rtl.md</code> or <code>cjk.md</code>, plus one line in the audit step</li>
+      <li><b>CI:</b> run the tests on pull requests, then render the examples and compare screenshots</li>
+      <li><b>Batch mode:</b> audit every route of an app and report before any edit</li>
+    </ul>
+  </div>
+</section>
+
+<footer class="band" style="border-top:1px solid var(--rule)">
+  <div class="wrap">System design sample for the <a href="https://github.com/heydamir/unslop">unslop</a> skill by Damir Sokolovsky (@heydamir), CC BY 4.0. Markdown version: <code>docs/system-design.md</code>.</div>
+</footer>
+
+<script>
+{
+  const stops = [
+    {n:"Ask", d:["/unslop + a screen,","URL or screenshot"]},
+    {n:"Ingest", d:["snapshot.mjs,","only for a URL"], opt:true},
+    {n:"Audit", d:["every sign from","signs.md"]},
+    {n:"Direction", d:["five lines, then","wait for approval"], gate:true},
+    {n:"Nine passes", d:["values from","tokens.md"]},
+    {n:"Check", d:["checklist,","at most 3 renders"]},
+    {n:"Report", d:["direction and","changes per pass"]},
+    {n:"Story video", d:["story.mjs + ffmpeg,","on request"], opt:true}
+  ];
+  const s = document.getElementById("mapsvg");
+  const draw = () => {
+    const W = s.clientWidth, H = s.clientHeight;
+    if (!W || !H) return;
+    const vertical = W < 720;
+    const n = stops.length;
+    const pos = stops.map((_, i) => vertical
+      ? {x: 28, y: 32 + i * (H - 64) / (n - 1)}
+      : {x: 96 + i * (W - 192) / (n - 1), y: H * 0.5});
+    let out = "";
+    for (let i = 0; i < n - 1; i++) {
+      const a = pos[i], b = pos[i + 1];
+      const dashed = stops[i + 1].n === "Story video";
+      out += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--red)" stroke-width="${dashed ? 4 : 10}" stroke-linecap="round" ${dashed ? 'stroke-dasharray="2 10"' : ""}/>`;
+    }
+    stops.forEach((st, i) => {
+      const {x, y} = pos[i];
+      if (st.gate) {
+        out += `<rect x="${x - 14}" y="${y - 14}" width="28" height="28" rx="4" fill="var(--red)"/><rect x="${x - 5}" y="${y - 5}" width="10" height="10" rx="1" fill="var(--bg)"/>`;
+      } else {
+        out += `<circle cx="${x}" cy="${y}" r="11" fill="var(--bg)" stroke="${st.opt ? "var(--mute)" : "var(--ink)"}" stroke-width="${st.opt ? 3 : 5}" ${st.opt ? 'stroke-dasharray="4 3"' : ""}/>`;
+      }
+      if (vertical) {
+        out += `<text x="${x + 32}" y="${y - 4}" font-size="16" font-weight="600" fill="var(--ink)">${st.n}</text>`;
+        out += `<text x="${x + 32}" y="${y + 16}" font-size="14" fill="var(--mute)">${st.d.join(" ")}</text>`;
+      } else {
+        const up = i % 2 === 0;
+        const ty = up ? y - 52 : y + 44;
+        out += `<line x1="${x}" y1="${up ? y - 18 : y + 18}" x2="${x}" y2="${up ? y - 34 : y + 26}" stroke="var(--rule)" stroke-width="2"/>`;
+        out += `<text x="${x}" y="${up ? ty - 34 : ty}" text-anchor="middle" font-size="17" font-weight="600" fill="${st.gate ? "var(--red)" : "var(--ink)"}" font-family="Sofia Sans Condensed, sans-serif">${st.n}</text>`;
+        st.d.forEach((line, k) => {
+          out += `<text x="${x}" y="${(up ? ty - 34 : ty) + 20 + k * 18}" text-anchor="middle" font-size="14" fill="var(--mute)">${line}</text>`;
+        });
+      }
+    });
+    s.innerHTML = out;
+  };
+  const ro = new ResizeObserver(draw);
+  ro.observe(s);
+}
+</script>
+</body>
+</html>
